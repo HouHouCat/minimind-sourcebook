@@ -67,6 +67,19 @@ document.querySelector('#position').addEventListener('input',event=>{
   const t=Number(event.target.value),ids=[1,2,3,4,5,6];
   document.querySelector('#maskout').textContent='读到 ['+ids.slice(0,t+1).join(', ')+']，位置 '+t+(t<5?' 的 logits 预测 '+ids[t+1]+'。':' 没有下一词标签，此行不计损失。');
 });
+const guessButtons=[...document.querySelectorAll('[data-guess]')];
+const guessWords=guessButtons.map(button=>button.textContent);
+for(const button of guessButtons){
+  button.addEventListener('click',()=>{
+    const index=Number(button.dataset.guess);
+    for(const choice of guessButtons)choice.setAttribute('aria-pressed',String(choice===button));
+    const prefix=guessWords.slice(0,index+1).join(' ');
+    const next=guessWords[index+1];
+    document.querySelector('#guess-result').textContent=next
+      ? `读到「${prefix}」。下一格的正确答案是「${next}」。`
+      : `读到「${prefix}」。原句到此为止，这一格没有给出后续答案。`;
+  });
+}
 const detailsState=new Map();
 window.addEventListener('beforeprint',()=>{document.querySelectorAll('details').forEach(d=>{detailsState.set(d,d.open);d.open=true})});
 window.addEventListener('afterprint',()=>{detailsState.forEach((open,d)=>d.open=open);detailsState.clear()});

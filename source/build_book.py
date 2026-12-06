@@ -15,20 +15,27 @@ PKG = 'minimind-labs.zip'
 FILES = dict(tiny='lab_01.py', m='model/model_minimind.py', lora='model/model_lora.py', data='dataset/lm_dataset.py', tok='trainer/train_tokenizer.py', pre='trainer/train_pretrain.py', util='trainer/trainer_utils.py', sft='trainer/train_full_sft.py', tl='trainer/train_lora.py', kd='trainer/train_distillation.py', dpo='trainer/train_dpo.py', roll='trainer/rollout_engine.py', ppo='trainer/train_ppo.py', grpo='trainer/train_grpo.py', agent='trainer/train_agent.py', api='scripts/serve_openai_api.py', client='scripts/chat_api.py', tool='scripts/eval_toolcall.py', web='scripts/web_demo.py', convert='scripts/convert_model.py', eval='eval_llm.py')
 sources = {k:(TINY if k=='tiny' else BASE/v).read_text() for k,v in FILES.items()}
 lessons = []
-for section in (W/'lessons.txt').read_text().split('# ')[1:]:
+chapter_text = (W/'lessons.txt').read_text()
+for section in re.split(r'(?m)^# (?=\d{2} )', chapter_text)[1:]:
     head,*lines=section.strip().splitlines()
     number,title=head.split(' ',1)
-    lesson=dict(n=int(number),title=title,refs=[])
-    for line in lines:
+    lesson=dict(n=int(number),title=title,refs=[],blocks=[])
+    for line in filter(str.strip, lines):
         if line.startswith('@'):
-            loc,title,why=line[1:].split('｜')
+            loc,heading,why=line[1:].split('｜', 2)
             key,rg=loc.split()
             lo,hi=map(int,rg.split('-'))
             assert 0<lo<=hi<=len(sources[key].splitlines()),loc
-            lesson['refs'].append((key,lo,hi,title,why))
-        else:
-            key,val=line.split('｜',1)
+            lesson['refs'].append((key,lo,hi,heading,why,[]))
+            continue
+        key,val=line.split('｜',1)
+        if key in ('读','验'):
+            assert lesson['refs'], line
+            lesson['refs'][-1][-1].append((key,val))
+        elif key=='问题':
             lesson[key]=val
+        else:
+            lesson['blocks'].append((key,val))
     lessons.append(lesson)
 labs={1:('两条序列上的完整训练与贪心生成',sources['tiny'])}
 for section in (W/'labs.txt').read_text().split('##')[1:]:
@@ -37,6 +44,7 @@ for section in (W/'labs.txt').read_text().split('##')[1:]:
     labs[int(num)]=title,code
 verified=json.loads((W/'verified.json').read_text())
 assert len(lessons)==len(labs)==len(verified)==24
+assert [lesson['n'] for lesson in lessons]==list(range(1,25))
 names={l['n']:l['title'] for l in lessons}
 def link(url,title): return f'<a href="{e(url,quote=True)}">{e(title)}</a>'
 def btn(url,title,primary=False): return f'<a class="btn {"primary" if primary else ""}" href="{e(url,quote=True)}">{e(title)}</a>'
@@ -46,16 +54,59 @@ def pre(s,lang='python',start=None):
     # Keep source string and visual line numbers independent for clean copying.
     lexer=BashLexer() if lang=='bash' else PythonLexer()
     markup=highlight(s.rstrip('\n'),lexer,HtmlFormatter(nowrap=True)).rstrip('\n').split('\n')
-    if start: markup=[f'<span class="ln" aria-hidden="true">{i}</span>'+v for i,v in enumerate(markup,start)]
+    if start: markup=[f'<span class="ln" aria-hidden="true">{i}</span>'+v.rstrip() for i,v in enumerate(markup,start)]
     return '<pre class="src" tabindex="0"><code>'+'\n'.join(markup)+'</code></pre>'
 def shell(s): return pre(s,'bash')
 def page(id,content): return f'<section class="page" id="{id}" aria-label="{id}">{content}</section>'
-def rubric(label,txt): return f'<h3>{label}</h3><p>{e(txt)}</p>'
+def prose(value):
+    return ''.join(f'<code>{e(part)}</code>' if i%2 else e(part)
+                   for i,part in enumerate(value.split(chr(96))))
+
+def render_theory(blocks, demonstration=''):
+    html=[]
+    step=0
+    i=0
+    while i<len(blocks):
+        kind, value=blocks[i]
+        i+=1
+        if kind=='步':
+            if step:
+                html.append('</section>')
+            step+=1
+            html.append(f'<section class="lesson-step"><h3><span class="step-number">{step:02}</span>{prose(value)}</h3>')
+        elif kind=='文':
+            html.append(f'<p>{prose(value)}</p>')
+        elif kind=='例':
+            html.append(f'<div class="worked-example">{prose(value)}</div>')
+        elif kind=='表':
+            headings=list(map(prose,value.split(' / ')))
+            rows=[]
+            while i<len(blocks) and blocks[i][0]=='行':
+                rows.append(list(map(prose,blocks[i][1].split(' / '))))
+                i+=1
+            assert rows and all(len(row)==len(headings) for row in rows),value
+            html.append(table(headings,rows))
+        elif kind=='问':
+            assert i<len(blocks) and blocks[i][0]=='答', value
+            answer=blocks[i][1]
+            i+=1
+            html.append(f'<details class="checkpoint"><summary>{prose(value)}</summary><p>{prose(answer)}</p></details>')
+        elif kind=='演':
+            html.append(demonstration)
+        elif kind=='实验':
+            html.append(f'<div class="lesson-task"><h4>动手试一次</h4><p>{prose(value)}</p></div>')
+        elif kind=='接':
+            html.append(f'<p class="lesson-bridge">{prose(value)}</p>')
+        else:
+            raise ValueError(f'未知教学内容类型 {kind}')
+    if step:
+        html.append('</section>')
+    return ''.join(html)
 def tog(n,part): return '<div class="tog">'+''.join(f'<a class="{"on" if p==part else ""}" href="#{p}{n:02}">{t}</a>' for p,t in [('t','理论教学'),('c','代码精读')])+'</div>'
 def pager(n,p):
     return '<nav class="pager" aria-label="翻页">'+(link(f'#{p}{n-1:02}','← '+names[n-1]) if n>1 else link('#home','← 全书导读'))+(link(f'#{p}{n+1:02}',names[n+1]+' →') if n<24 else link('#route','十天学习路线 →'))+'</nav>'
 def cap(txt): return '<div class="meta">'+e(txt)+'</div>'
-groups={1:'起点与数据',4:'模型如何工作',11:'从预测到微调',16:'偏好与在线强化学习',22:'评估与部署'}
+groups={1:'模型怎么猜下一个词',4:'进到模型里面看',11:'怎样把模型训练好',16:'怎样从反馈继续学',22:'怎样验证和使用模型'}
 def scriptname(n):return f'lab_{n:02}.py'
 readme=f"""MiniMind 逐章实验
 对应官方提交 {SHA}
@@ -88,12 +139,10 @@ for l in lessons:
     if n in groups: nav+=f'<div class="group" data-group="{n}">{groups[n]}</div>'
     nav+=f'<a href="#t{n:02}" data-n="{n:02}"><span class="num">{n:02}</span><span>{e(names[n])}</span></a>'
 contents='<ol class="chapters">'+''.join(f'<li><span class="num">{n:02}</span>{link(f"#t{n:02}",names[n])}{link(f"#c{n:02}","读代码 ↗")}</li>' for n in names)+'</ol>'
-home=cap('项目教材  /  MINIMIND-3')+'<header class="hero"><h1>MiniMind<br>从原理到源码</h1><p class="lead">沿着一个 token，读懂它怎样成为预测、怎样产生梯度，以及怎样在工具交互中成为一次行动。</p>'+btn('#t06','从 GQA 练习开始 →',True)+btn('#t01','从第 01 章开始')+'</header>'
-home+='<div class="cards"><a class="card" href="#t01">'+cap('第一部分')+'<b>理论教学</b><span>设计动机、手算、上下游关系与优化实验</span></a><a class="card" href="#c01">'+cap('第二部分')+'<b>代码精读</b><span>官方行号、分块讲解、可运行代码与实测输出</span></a></div>'
-home+='<h3>从熟悉的地方开始</h3><p>初次接触 Decoder-only 模型，可以从第 01 章跟着两条短序列跑一次训练。如果已经学过普通多头注意力和两层 Decoder，可以先读第 06 章，把 8 个 Q 头与 4 个 KV 头一一配对。第 08 章练习验算 gate 和 up 的宽度，第 11 章练习标出每一行 logits 的预测对象。</p>'
-home+=table(['把项目按数据流展开','输入 → 输出','阅读章节'],[
-('语言模型主干','文本 → ID → 隐藏状态 → 词表 logits','01–09'),('推理路径','prompt → prefill 缓存 → 逐词 decode','07、10、23'),('基础训练','原始文本 → 预训练权重 → 指令 SFT 权重','03、11–13'),('可选后训练','SFT → 低秩适配 / 蒸馏 / 离线偏好 / 在线策略更新','14–21，各预备条件见代码页'),('验证与交付','同一输入 → 质量、正确性、延迟 → 权重导出与服务','22–24')])
-home+='<h3>形状速查</h3>'+table(['符号','含义','本书中的两种配置'],[('B、T、C','批量、序列长度、隐藏宽度','入门脚本 2、6、32；上游默认 C=768'),('Hq、Hkv、D','查询头数、KV 头数、单头宽度','入门 4、4、8；上游默认 8、4、96'),('V、I、L','词表大小、FFN 中间宽度、Block 层数','入门 16、64、2；上游默认 6400、2432、8')])
+home=cap('MINIMIND-3 中文学习手册')+'<header class="hero"><h1>MiniMind<br>从原理到源码</h1><p class="lead">如果只给模型「我喜欢吃」，它会怎么接着写？这本书从这一道题开始。先自己猜一次，再去代码里找模型做了什么。</p>'+btn('#t01','开始第一课 →',True)+btn('#c01','先看第一课代码')+'</header>'
+home+='<h3>前三课只做三件事</h3><ol class="start-route"><li>'+link('#t01','先猜下一个词')+'。弄清楚模型看到了哪一段，答案来自哪里。</li><li>'+link('#t02','把一句话换成编号')+'。用真正的 MiniMind 词表编码「苹果」。</li><li>'+link('#t03','圈出需要算分的位置')+'。把短句补齐，想清楚为什么补出来的空格不计分。</li></ol>'
+home+='<div class="cards"><a class="card" href="#t01"><b>理论教学</b><span>一小步一小步推，遇到问题先想，再展开答案。</span></a><a class="card" href="#c01"><b>代码精读</b><span>每段先说要找什么，再顺着行号读，最后用输出验证。</span></a></div>'
+home+='<details><summary>这些内容是怎样来的？</summary><p>MiniMind 的代码来自官方仓库固定提交 <code>96de892</code>。代码页把对应文件和行号标为「官方源码」。第一课用能单独运行的极简脚本起步，代码页同时标为「教学脚本」，随后找到相同动作在官方实现中的位置。填空例子、讲解顺序和自测由教材编写。章节编号也是教材自己的学习顺序。</p></details>'
 home+='<p>'+link('#run','实验包与运行说明')+'　·　'+link('#route','十天学习路线')+'　·　'+link('#sources','官方章节与文件索引')+'</p><h3>全部章节</h3>'+contents
 pages=[page('home',home)]
 lab_reads=[
@@ -124,19 +173,39 @@ lab_reads=[
 assert len(lab_reads)==24
 calc='<div class="panel tinted"><h4>用 GQA 头数计算 KV 缓存</h4><div class="control"><label>KV 头数<select id="kvheads"><option>1</option><option selected>4</option><option>8</option></select></label><label>同时处理的序列<select id="batch"><option>1</option><option>2</option><option>4</option><option>8</option></select></label><label>每条序列长度<select id="length"><option>512</option><option selected>2048</option><option>4096</option><option>8192</option></select></label></div><output class="meter" id="kvout" aria-live="polite">24 MiB</output><p class="desc">K 与 V × 8 层 × B × T × Hkv × 96 通道 × 2 字节，除以 2²⁰ 得 MiB。</p></div>'
 mask='<div class="panel tinted"><h4>移动预测位置，观察可见前缀</h4><label>输入位置 t（从 0 开始） <input type="range" id="position" min="0" max="5" value="0"></label><p id="maskout" aria-live="polite">读到 [1]，位置 0 的 logits 预测 2。</p><p class="desc">固定序列 [1,2,3,4,5,6]。最后位置没有附加 EOS 或接续片段。</p></div>'
+guess_tokens=('我','喜欢','吃','苹果')
+guess_buttons=''.join(f'<button type="button" data-guess="{i}" aria-pressed="{str(i==2).lower()}">{word}</button>'
+                      for i,word in enumerate(guess_tokens))
+guess=(
+    '<div class="panel guess"><h4>像揭纸一样，每次读到一个新位置</h4>'
+    '<p class="desc">点一个词，看看模型现在读到了哪里，这道题的答案是什么。</p>'
+    f'<div class="guess-buttons" aria-label="选择读到的最后一个词">{guess_buttons}</div>'
+    '<p id="guess-result" aria-live="polite">读到「我 喜欢 吃」。下一格的正确答案是「苹果」。</p></div>'
+)
 for l in lessons:
     n=l['n'];title=l['title']; num=f'{n:02}';refs=l['refs']
     t=cap(f'第一部分  /  第 {num} 章')+f'<h2>{e(title)}</h2>'+tog(n,'t')+f'<div class="callout"><p class="lead">{e(l["问题"])}</p></div>'
-    for k,heading in [('设计','为什么这样设计'),('推演','跟着一个例子推演'),('联系','在整个项目中的位置'),('实验','可以怎样优化与验证')]:t+=rubric(heading,l[k])
+    t+=render_theory(l['blocks'], guess if n==1 else '')
     if n==6:t+=calc
     if n==11:t+=mask
-    t+=f'<h3>闭卷自测</h3><p>{e(l["问"])}</p><details><summary>展开参考解答</summary><p>{e(l["答"])}</p></details>'
-    t+=btn('#c'+num,'对照本章源码与实验 →',True)+pager(n,'t')
+    t+=btn('#c'+num,'看这一课在代码里怎么写 →',True)+pager(n,'t')
     c=cap(f'第二部分  /  第 {num} 章')+f'<h2>{e(title)}</h2>'+tog(n,'c')+f'<div class="callout"><p><b>阅读任务</b>　{e(l["问题"])}</p></div>'
-    for key,lo,hi,st,why in refs:
+    if n==1:
+        c+='<p>先跟着三段短代码走一遍。前三段来自可以单独运行的教学脚本，最后一段用同样的问题核对官方实现。</p>'
+    for index,(key,lo,hi,st,why,notes) in enumerate(refs,1):
         code='\n'.join(sources[key].splitlines()[lo-1:hi])
-        info=(f'{FILES[key]} · L{lo}–{hi} · 教学脚本' if key=='tiny' else link(BLOB+FILES[key]+f'#L{lo}-L{hi}',f'{FILES[key]} · L{lo}–{hi} ↗'))
-        c+=f'<section class="block"><h4>{e(st)}</h4><div class="actions"><span class="file">{info}</span><button class="copy" type="button">复制代码</button></div>'+pre(code,start=lo)+f'<p>{e(why)}</p></section>'
+        source_type='教学脚本' if key=='tiny' else '官方源码'
+        info=f'{FILES[key]} · L{lo}–{hi}'
+        if key!='tiny':
+            info=link(BLOB+FILES[key]+f'#L{lo}-L{hi}',info+' ↗')
+        c+=f'<section class="block source-block"><h3><span class="step-number">{index:02}</span>{prose(st)}</h3><p>{prose(why)}</p>'
+        c+=f'<div class="actions"><span class="file"><span class="code-origin">{source_type}</span>{info}</span><button class="copy" type="button">复制代码</button></div>'+pre(code,start=lo)
+        readings=[v for k,v in notes if k=='读']
+        checks=[v for k,v in notes if k=='验']
+        if readings:
+            c+='<ol class="line-guide">'+''.join(f'<li>{prose(value)}</li>' for value in readings)+'</ol>'
+        c+=''.join(f'<p class="line-check"><strong>自己核对</strong>　{prose(value)}</p>' for value in checks)
+        c+='</section>'
     env='需要实验包中的 model/ 和 Transformers' if n in (2,10,24) else ('只需 Python 标准库' if n in (13,18,20,22) else '需要 PyTorch，可用 CPU')
     c+='<div class="panel"><h3 style="margin-top:0">动手实验 · '+e(labs[n][0])+'</h3><p class="desc">'+env+'。在解压目录运行 <code>python '+scriptname(n)+'</code>。'+link('#run','环境与下载')+'</p><div class="actions"><b class="file">'+scriptname(n)+'</b><button class="copy" type="button">复制代码</button></div>'
     if n==1:c+=f'<details><summary>查看完整脚本（{len(labs[n][1].splitlines())} 行）</summary>'+pre(labs[n][1])+'</details>'
@@ -144,9 +213,9 @@ for l in lessons:
     c+='<h4>实测输出</h4><pre class="output">'+e(verified[str(n)])+'</pre><p>'+e(lab_reads[n-1])+'</p></div>'
     c+=btn('#t'+num,'回看本章设计与自测')+pager(n,'c')
     pages.extend([page('t'+num,t),page('c'+num,c)])
-run=cap('实践指南')+'<h2>实验包与运行说明</h2><p class="lead">每章有一份独立 Python 脚本。初次只跑 01、06、10 三个文件，就能从你熟悉的极简模型走到官方 GQA 缓存。</p>'+download
+run=cap('实践指南')+'<h2>实验包与运行说明</h2><p class="lead">每章有一份独立 Python 脚本。第一次先跑第 01 章，接着用第 02、03 章看词表和标签。读到缓存时，再跑第 10 章的官方模型对照。</p>'+download
 run+='<h3>在 Mac 上运行</h3><p>解压后在终端进入含有 lab_01.py 的 minimind-labs 目录。下列命令建立独立环境。练习首次安装依赖需要网络；安装后，24 个练习都可以在 CPU 上离线运行。02、10、24 会读取包内官方文件。这里的容量和张量尺寸仅为教学设置。</p>'
-run+=shell('cd minimind-labs\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install torch==2.13.0 transformers==4.57.6\npython lab_01.py\npython lab_06.py\npython lab_10.py\npython lab_24.py')
+run+=shell('cd minimind-labs\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install torch==2.13.0 transformers==4.57.6\npython lab_01.py\npython lab_02.py\npython lab_03.py')
 run+='<p>实测使用 macOS、Python 3.13、Torch 2.13.0、Transformers 4.57.6。02 使用官方词表；10、24 直接实例化官方类并随机初始化。其余章节用教学规模演示公式或行为。浮点误差可能因系统版本而异，请优先看断言和相对变化。</p>'
 run+='<h3>从练习切换到上游训练</h3><p>压缩包保留了原版目录布局。完整训练需要另配上游依赖和硬件，并将所需 JSONL 放入 dataset/。权重加载要匹配隐藏宽度、层数及 Dense/MoE。下面是源码入口及先决条件；这些命令是供你复现的路线，本书的实测范围是各章小实验。</p>'
 run+=table(['从哪里启动','准备什么','运行后检查什么'],[

@@ -2,3 +2,27 @@
 @media(max-width:800px){.shell{display:block}.sidebar{position:static;height:auto;padding:12px 18px;border-bottom:1px solid var(--line)}.brand{display:inline-block;font-size:23px}.mnav{display:block;float:right;margin:0 0 0 10px}.js .sidebar:not(.open) .sidebody{display:none}.sidebody{max-height:66vh;overflow:auto}.workspace{padding:15px 18px 36px}.topline{margin-bottom:20px}.cards{gap:8px}.card,.panel{padding:14px}.src{font-size:12px}.chapters li{gap:7px}.pager{flex-wrap:wrap}}
 @media(max-width:490px){.cards{grid-template-columns:1fr}body{font-size:15px}.topline{font-size:12px}.tools{margin:8px 0}.lead{font-size:16px}}
 @media print{.shell,.reader,.page,.js .page{display:block;max-width:none}.sidebar,.topline,.tog,.pager,.copy,.tools,.btn,.foot,.mnav,.control,.skip{display:none!important}.workspace{padding:0}.page{break-before:page}.page:first-of-type{break-before:auto}.src,pre.output{white-space:pre-wrap;overflow-wrap:anywhere;font-size:8pt;color:#172728;background:white;border:1px solid var(--line)}.src span{color:inherit!important}.panel{break-inside:auto}a{color:inherit}body{font-size:10.5pt}.hero{padding:0}.block{margin:10px 0}}
+
+.start-route{padding-left:1.5em;line-height:1.8}
+.start-route li{padding:4px 0}
+.lesson-step{margin:38px 0 42px;max-width:780px}
+.lesson-step h3,.source-block h3{display:flex;align-items:baseline;gap:12px;margin:0 0 12px;font-size:clamp(19px,2.5vw,25px)}
+.step-number{flex:none;min-width:2em;color:var(--green);font:600 12px/1.4 var(--mono);letter-spacing:.08em}
+.lesson-step p,.source-block p{margin:10px 0;line-height:1.85}
+.worked-example{background:#edf1e8;border-left:3px solid #88a796;color:#284438;font-size:15px;padding:10px 14px;margin:14px 0;overflow-wrap:anywhere}
+.checkpoint{background:#fffefa;border-color:#becdc2;margin:18px 0 4px}
+.checkpoint summary{line-height:1.6}
+.checkpoint summary::before{content:"试一试　";color:#52676a;font-size:.78em}
+.lesson-task{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
+.lesson-bridge{color:var(--muted)}
+.source-block{margin-top:35px}
+.code-origin{display:inline-block;color:#176050;background:#e9f3ec;border-radius:4px;padding:0 6px;font:600 11px/1.8 var(--sans);margin-right:9px}
+.line-guide{padding-left:24px;margin-top:12px}
+.line-guide li{padding-left:3px;margin-bottom:8px}
+.line-check{background:#edf1e8;padding:8px 12px;border-radius:5px}
+.guess{padding:14px 16px;background:#fffefa}
+.guess h4{margin-top:0}
+.guess-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.guess-buttons button{padding:4px 13px;background:#fffefa;border:1px solid #aabcb1;border-radius:5px}
+.guess-buttons button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:white;font-weight:650}
+@media(max-width:600px){.lesson-step{margin:30px 0}.lesson-step h3,.source-block h3{gap:7px}.step-number{min-width:1.6em}.table-scroll table{min-width:0}.table-scroll td,.table-scroll th{padding:7px}.worked-example{font-size:14px}}
