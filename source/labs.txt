@@ -1,0 +1,284 @@
+##02 让真正的 tokenizer 编码一段聊天
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("model", local_files_only=True)
+for text in ["苹果", "MiniMind", "<tool_call>", "写一段 Python。"]:
+    ids = tok.encode(text, add_special_tokens=False)
+    print(repr(text), ids, repr(tok.decode(ids, skip_special_tokens=False)))
+    assert tok.decode(ids, skip_special_tokens=False) == text
+messages = [{"role": "user", "content": "一加一等于几？"}]
+for thinking in (False, True):
+    rendered = tok.apply_chat_template(messages, tokenize=False,
+                                       add_generation_prompt=True, open_thinking=thinking)
+    print("thinking =", thinking, repr(rendered[-38:]))
+##03 在纸上数出哪些目标有效
+import torch
+
+ids = torch.tensor([[1, 11, 12, 2, 0, 0]])
+labels = ids.clone()
+labels[ids == 0] = -100
+pairs = list(zip(ids[0, :-1].tolist(), labels[0, 1:].tolist()))
+print("前缀末词与目标", pairs)
+assert sum(target != -100 for _, target in pairs) == 3
+##04 改变另一个 token 会不会影响当前 token
+import torch
+
+x = torch.tensor([[[3., 4.], [30., 40.]]])
+def rms(t):
+    return t * torch.rsqrt(t.square().mean(-1, keepdim=True) + 1e-6)
+y = rms(x)
+x[:, 1] *= 9
+print(y[0].tolist())
+assert torch.allclose(y[:, 0], rms(x)[:, 0])
+assert torch.allclose(y.square().mean(-1), torch.ones(1, 2))
+##05 检查未来信息是否泄漏
+import torch
+
+# 零分数让所有可见 key 平分概率，方便手算。
+scores = torch.zeros(3, 3)
+future = torch.ones(3, 3, dtype=torch.bool).triu(1)
+weights = scores.masked_fill(future, float("-inf")).softmax(-1)
+values = torch.tensor([2., 5., 8.])
+before = weights @ values
+values[-1] = 80
+after = weights @ values
+print("原读出", before.tolist(), "改末项后", after.tolist())
+assert torch.allclose(before, torch.tensor([2., 3.5, 5.]))
+assert torch.equal(before[:2], after[:2])
+##06 从四份 KV 映射到八个查询头
+import torch
+
+compact = torch.arange(4).view(1, 1, 4, 1)
+expanded = compact.repeat_interleave(2, dim=2)
+print("参与点积的头序", expanded.flatten().tolist())
+B, T, Hq, Hkv, D = 2, 6, 8, 4, 96
+q = torch.zeros(B, Hq, T, D)
+k = torch.zeros(B, Hkv, T, D)
+scores = q @ k.repeat_interleave(2, dim=1).transpose(-2, -1)
+print("Q, K, scores", tuple(q.shape), tuple(k.shape), tuple(scores.shape))
+assert k.numel() * 2 == q.numel()
+##07 平移两个位置并比较点积
+import math
+import torch
+
+def rotate(x, pos):
+    angle = pos * 0.4
+    c, s = math.cos(angle), math.sin(angle)
+    return torch.tensor([c*x[0]-s*x[1], s*x[0]+c*x[1]])
+q, k = (1.0, 2.0), (3.0, -1.0)
+first = rotate(q, 2) @ rotate(k, 5)
+shifted = rotate(q, 12) @ rotate(k, 15)
+print("相对位移均为 3", round(first.item(), 5), round(shifted.item(), 5))
+assert torch.allclose(first, shifted)
+##08 为两条门控分支对齐形状
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+torch.manual_seed(7)
+x = torch.randn(2, 6, 32)
+gate, up = nn.Linear(32, 64), nn.Linear(32, 64)
+down = nn.Linear(64, 32)
+g, u = F.silu(gate(x)), up(x)
+h = x + down(g*u)
+print("gate / up / residual", tuple(g.shape), tuple(u.shape), tuple(h.shape))
+assert g.shape == u.shape and h.shape == x.shape
+##09 验证 top-1 直通权重的反传
+import torch
+
+z = torch.tensor([1., 2., 3., 4.], requires_grad=True)
+p = z.softmax(0).max()
+w = p - p.detach() + 1.
+(2*w).backward()
+print("前向权重", w.item(), "路由 logits 梯度", z.grad.tolist())
+assert w.item() == 1. and z.grad.abs().sum().item() > 0
+##10 在官方模型上比对两条解码路径
+import torch
+from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+
+torch.manual_seed(7)
+cfg = MiniMindConfig(hidden_size=32, num_hidden_layers=2, num_attention_heads=4,
+                     num_key_value_heads=2, vocab_size=32, max_position_embeddings=32,
+                     flash_attn=False)
+net = MiniMindForCausalLM(cfg).eval()
+ids = torch.tensor([[1, 7, 4, 9, 6, 2]])
+with torch.no_grad():
+    ref = net(ids).logits
+    prefix = net(ids[:, :3], use_cache=True)
+    cache = prefix.past_key_values
+    for pos in range(3, ids.shape[1]):
+        step = net(ids[:, pos:pos+1], past_key_values=cache, use_cache=True)
+        cache = step.past_key_values
+        error = (step.logits[:, -1] - ref[:, pos]).abs().max().item()
+        print("位置", pos, "K shape", tuple(cache[0][0].shape), "最大误差", f"{error:.2e}")
+        assert error < 1e-5
+##11 检查交叉熵和被忽略位置的梯度
+import torch
+import torch.nn.functional as F
+
+z = torch.tensor([[0., 1., 2.], [1., 0., 2.]], requires_grad=True)
+targets = torch.tensor([2, -100])
+loss = F.cross_entropy(z, targets, ignore_index=-100)
+manual = -z[0].log_softmax(0)[2]
+loss.backward()
+print("损失", round(loss.item(), 5), "梯度", z.grad.tolist())
+assert torch.allclose(loss, manual) and z.grad[1].abs().sum() == 0
+##12 对照大批次与等大小微批次
+import torch
+
+w = torch.tensor(1., requires_grad=True)
+x = torch.tensor([1., 2., 3., 4.])
+(w*x).square().mean().backward()
+full = w.grad.clone()
+w.grad = None
+for part in x.chunk(2):
+    ((w*part).square().mean()/2).backward()
+print("全批与累积梯度", full.item(), w.grad.item())
+assert torch.allclose(full, w.grad)
+##13 模拟多轮助手监督位置
+# 教学版每个标记仅占一个 token；上游会匹配多个 ID。
+ids = ["U", "问1", "A", "答1", "EOS", "U", "问2", "A", "答2", "EOS"]
+labels, inside = [], False
+for tok in ids:
+    labels.append(tok if inside else None)
+    if tok == "A":
+        inside = True
+    if tok == "EOS":
+        inside = False
+pairs = [(x, y) for x, y in zip(ids[:-1], labels[1:]) if y is not None]
+print(pairs)
+assert len(pairs) == 4
+##14 检验在线增量与合并权重相等
+import torch
+from torch.nn import functional as F
+
+torch.manual_seed(1)
+x, w = torch.randn(3, 4), torch.randn(5, 4)
+a, b = torch.randn(2, 4), torch.randn(5, 2)
+scale = 0.5
+separate = F.linear(x, w) + scale * F.linear(F.linear(x, a), b)
+merged = F.linear(x, w + scale*(b@a))
+print("最大合并误差", (separate - merged).abs().max().item())
+assert torch.allclose(separate, merged, atol=1e-5)
+##15 同一分布与错配分布的蒸馏损失
+import torch
+import torch.nn.functional as F
+
+teacher = torch.tensor([[4., 2., 0.]])
+swapped = teacher[:, [0, 2, 1]]
+T = 2.
+def kd(student):
+    return T*T*F.kl_div((student/T).log_softmax(-1),
+                         (teacher/T).softmax(-1), reduction="batchmean")
+print("同分布与交换两个候选", round(kd(teacher).item(), 6), round(kd(swapped).item(), 6))
+assert abs(kd(teacher).item()) < 1e-5 and kd(swapped).item() > 0
+##16 交换优劣答案看 DPO 损失
+import torch
+import torch.nn.functional as F
+
+def pair_loss(chosen, rejected, ref_c, ref_r):
+    margin = torch.tensor((chosen-rejected)-(ref_c-ref_r), dtype=torch.float)
+    return -F.logsigmoid(0.5*margin)
+good = pair_loss(-2, -5, -3, -4)
+bad = pair_loss(-5, -2, -4, -3)
+print("正序与反序", round(good.item(), 4), round(bad.item(), 4))
+assert good < bad
+##17 从整段 logits 抽出回答动作
+import torch
+
+torch.manual_seed(8)
+ids = torch.tensor([[1, 4, 3, 2, 5, 6]])
+P = 3
+logits = torch.randn(1, 6, 8)
+logp = logits[:, :-1].log_softmax(-1)
+observed = logp.gather(-1, ids[:, 1:, None]).squeeze(-1)
+answer = observed[:, P-1:]
+print("回答 ID", ids[:, P:].tolist(), "对应行数", answer.shape[-1])
+assert torch.equal(answer[0, 0], logp[0, P-1, ids[0, P]])
+##18 沿两步轨迹倒推 GAE
+rewards, values = [0., 1.], [0., 0., 0.]
+gamma, lam = 1., 0.9
+adv = [0.]*len(rewards)
+carry = 0.
+for t in reversed(range(len(rewards))):
+    delta = rewards[t] + gamma*values[t+1] - values[t]
+    carry = delta + gamma*lam*carry
+    adv[t] = carry
+print("优势", adv)
+assert adv == [0.9, 1.]
+##19 裁剪平台上的两种梯度
+import math
+import torch
+
+old = torch.tensor(-2.)
+new = torch.tensor(-2. + math.log(1.5), requires_grad=True)
+ratio = (new-old).exp()
+# 正优势 A=1，暂时关闭参考 KL，单独观察奖励项。
+grpo = -torch.minimum(ratio, ratio.clamp(0.8, 1.2))
+cispo = -ratio.clamp(max=1.2).detach()*new
+g = torch.autograd.grad(grpo, new, retain_graph=True)[0]
+c = torch.autograd.grad(cispo, new)[0]
+print("GRPO 与 CISPO 的梯度", round(g.item(), 3), round(c.item(), 3))
+assert abs(g.item()) < 1e-6 and abs(c.item()+1.2) < 1e-6
+##20 走完一次可验证的函数调用
+import json
+
+raw = '{"name":"double","arguments":{"n":13}}'
+call = json.loads(raw)
+tools = {"double": lambda n: 2*n}
+assert call["name"] in tools and isinstance(call["arguments"]["n"], int)
+value = tools[call["name"]](**call["arguments"])
+history = [{"role": "assistant", "content": raw}, {"role": "tool", "content": str(value)}]
+print(history)
+assert history[-1]["content"] == "26"
+##21 验证环境观察的梯度为零
+import torch
+
+# 每个位置已对齐到下一个 ID；观察仍留在后续动作可读的上下文中。
+logp = torch.tensor([-0.8, -0.4, -0.1, -0.3], requires_grad=True)
+owners = ["调用", "调用", "环境", "终答"]
+mask = torch.tensor([1., 1., 0., 1.])
+loss = -(logp*mask).sum()/mask.sum()
+loss.backward()
+print(list(zip(owners, logp.grad.tolist())))
+assert logp.grad[2] == 0 and logp.grad[3] != 0
+##22 用有效 token 数合并验证损失
+from math import exp
+
+batches = [(2, 1.), (8, 2.)]  # 有效 token 数、该批平均 NLL
+nll = sum(n * value for n, value in batches) / sum(n for n, _ in batches)
+print("NLL", nll, "PPL", round(exp(nll), 4))
+assert abs(nll - 1.8) < 1e-9
+##23 观察低精度舍入对输出的影响
+import torch
+from torch.nn import functional as F
+
+torch.manual_seed(2)
+x, w = torch.randn(2, 12), torch.randn(8, 12)
+original = F.linear(x, w)
+restored = F.linear(x, w.half().float())
+print("仅权重经过 fp16 往返的最大误差", (original-restored).abs().max().item())
+print("各行 top-1 一致", (original.argmax(-1)==restored.argmax(-1)).tolist())
+assert original.shape == restored.shape
+##24 在上游 Dense 与 MoE 上各走一次真实训练步
+import torch
+from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
+
+for moe in (False, True):
+    torch.manual_seed(7)
+    cfg = MiniMindConfig(hidden_size=32, num_hidden_layers=2, num_attention_heads=4,
+                         num_key_value_heads=2, vocab_size=32, max_position_embeddings=32,
+                         use_moe=moe, flash_attn=False)
+    model = MiniMindForCausalLM(cfg).train()
+    ids = torch.tensor([[1, 3, 4, 5, 2], [1, 6, 3, 2, 0]])
+    labels = ids.masked_fill(ids == 0, -100)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.001)
+    weight = model.model.layers[0].self_attn.q_proj.weight
+    before = weight.detach().clone()
+    out = model(ids, labels=labels)
+    (out.loss + out.aux_loss).backward()
+    opt.step()
+    delta = (weight.detach()-before).abs().max().item()
+    print("MoE", moe, "logits", tuple(out.logits.shape), "CE", round(out.loss.item(), 4),
+          "aux", round(out.aux_loss.item(), 5), "最大权重变化", round(delta, 6))
+    assert delta > 0 and torch.isfinite(out.loss)
