@@ -1,0 +1,466 @@
+{
+  "1": {
+    "original": [
+      {
+        "line": 111,
+        "text": "input_ids.shape: (2, 6)"
+      },
+      {
+        "line": 112,
+        "text": "logits.shape:    (2, 6, 16)"
+      },
+      {
+        "line": 124,
+        "text": "q_proj has gradient: True"
+      },
+      {
+        "line": 125,
+        "text": "loss at step 0:      2.8832"
+      },
+      {
+        "line": 128,
+        "text": "loss at step 30:     0.0039"
+      },
+      {
+        "line": 131,
+        "text": "greedy generation:    [1, 2, 3, 4, 5, 6]"
+      },
+      {
+        "line": 132,
+        "text": "提示：只是两条样本上的记忆演示；不含真实 tokenizer / RoPE / GQA / KV Cache。"
+      }
+    ],
+    "changed": [
+      {
+        "line": 111,
+        "text": "input_ids.shape: (2, 6)"
+      },
+      {
+        "line": 112,
+        "text": "logits.shape:    (2, 6, 16)"
+      },
+      {
+        "line": 124,
+        "text": "q_proj has gradient: True"
+      },
+      {
+        "line": 125,
+        "text": "loss at step 0:      2.8832"
+      },
+      {
+        "line": 128,
+        "text": "loss at step 30:     0.0039"
+      },
+      {
+        "line": 131,
+        "text": "greedy generation:    [1, 2, 3, 4]"
+      },
+      {
+        "line": 132,
+        "text": "提示：只是两条样本上的记忆演示；不含真实 tokenizer / RoPE / GQA / KV Cache。"
+      }
+    ]
+  },
+  "2": {
+    "original": [
+      {
+        "line": 6,
+        "text": "'苹果' [5504] '苹果'"
+      },
+      {
+        "line": 6,
+        "text": "'MiniMind' [80, 301, 108, 80, 916] 'MiniMind'"
+      },
+      {
+        "line": 6,
+        "text": "'<tool_call>' [21] '<tool_call>'"
+      },
+      {
+        "line": 6,
+        "text": "'写一段 Python。' [1226, 3875, 1543, 302] '写一段 Python。'"
+      },
+      {
+        "line": 12,
+        "text": "thinking = False 'm_start|>assistant\\n<think>\\n\\n</think>\\n\\n'"
+      },
+      {
+        "line": 12,
+        "text": "thinking = True 'm_end|>\\n<|im_start|>assistant\\n<think>\\n'"
+      }
+    ],
+    "changed": [
+      {
+        "line": 6,
+        "text": "'苹果' [5504] '苹果'"
+      },
+      {
+        "line": 6,
+        "text": "'MiniMind' [80, 301, 108, 80, 916] 'MiniMind'"
+      },
+      {
+        "line": 6,
+        "text": "'<tool_call>' [21] '<tool_call>'"
+      },
+      {
+        "line": 6,
+        "text": "'写一段 Python。' [1226, 3875, 1543, 302] '写一段 Python。'"
+      },
+      {
+        "line": 6,
+        "text": "'苹果苹果' [5504, 5504] '苹果苹果'"
+      },
+      {
+        "line": 12,
+        "text": "thinking = False 'm_start|>assistant\\n<think>\\n\\n</think>\\n\\n'"
+      },
+      {
+        "line": 12,
+        "text": "thinking = True 'm_end|>\\n<|im_start|>assistant\\n<think>\\n'"
+      }
+    ]
+  },
+  "3": {
+    "original": [
+      {
+        "line": 7,
+        "text": "前缀末词与目标 [(1, 11), (11, 12), (12, 2), (2, -100), (0, -100)]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 7,
+        "text": "前缀末词与目标 [(1, 11), (11, 12), (12, 13), (13, 2), (2, -100)]"
+      }
+    ]
+  },
+  "4": {
+    "original": [
+      {
+        "line": 8,
+        "text": "[[0.8485280871391296, 1.1313707828521729], [0.8485281467437744, 1.1313709020614624]]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 8,
+        "text": "[[1.1313707828521729, 0.8485280871391296], [0.8485281467437744, 1.1313709020614624]]"
+      }
+    ]
+  },
+  "5": {
+    "original": [
+      {
+        "line": 11,
+        "text": "原读出 [2.0, 3.5, 5.0] 改末项后 [2.0, 3.5, 29.000001907348633]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 11,
+        "text": "原读出 [2.0, 3.5, 5.0] 改末项后 [2.0, 3.5, 7.000000476837158]"
+      }
+    ]
+  },
+  "6": {
+    "original": [
+      {
+        "line": 5,
+        "text": "参与点积的头序 [0, 0, 1, 1, 2, 2, 3, 3]"
+      },
+      {
+        "line": 10,
+        "text": "Q, K, scores (2, 8, 6, 96) (2, 4, 6, 96) (2, 8, 6, 6)"
+      }
+    ],
+    "changed": [
+      {
+        "line": 5,
+        "text": "参与点积的头序 [0, 0, 1, 1, 2, 2, 3, 3]"
+      },
+      {
+        "line": 10,
+        "text": "Q, K, scores (1, 8, 6, 96) (1, 4, 6, 96) (1, 8, 6, 6)"
+      }
+    ]
+  },
+  "7": {
+    "original": [
+      {
+        "line": 11,
+        "text": "相对位移均为 3 6.88663 6.88663"
+      }
+    ],
+    "changed": [
+      {
+        "line": 11,
+        "text": "相对位移分别为 3 和 4 6.88663 6.96782"
+      }
+    ]
+  },
+  "8": {
+    "original": [
+      {
+        "line": 11,
+        "text": "gate / up / residual (2, 6, 64) (2, 6, 64) (2, 6, 32)"
+      }
+    ],
+    "changed": [
+      {
+        "line": 11,
+        "text": "gate / up / residual (2, 3, 64) (2, 3, 64) (2, 3, 32)"
+      }
+    ]
+  },
+  "9": {
+    "original": [
+      {
+        "line": 7,
+        "text": "前向权重 1.0 路由 logits 梯度 [-0.04128597676753998, -0.1122269257903099, -0.3050644099712372, 0.45857739448547363]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 7,
+        "text": "前向权重 1.0 路由 logits 梯度 [0.45857739448547363, -0.3050644099712372, -0.1122269257903099, -0.04128597676753998]"
+      }
+    ]
+  },
+  "10": {
+    "original": [
+      {
+        "line": 18,
+        "text": "位置 3 K shape (1, 4, 2, 8) 最大误差 2.98e-08"
+      },
+      {
+        "line": 18,
+        "text": "位置 4 K shape (1, 5, 2, 8) 最大误差 2.98e-08"
+      },
+      {
+        "line": 18,
+        "text": "位置 5 K shape (1, 6, 2, 8) 最大误差 2.98e-08"
+      }
+    ],
+    "changed": [
+      {
+        "line": 18,
+        "text": "位置 4 K shape (1, 5, 2, 8) 最大误差 2.98e-08"
+      },
+      {
+        "line": 18,
+        "text": "位置 5 K shape (1, 6, 2, 8) 最大误差 2.98e-08"
+      }
+    ]
+  },
+  "11": {
+    "original": [
+      {
+        "line": 9,
+        "text": "损失 0.40761 梯度 [[0.09003058075904846, 0.24472849071025848, -0.334758996963501], [0.0, 0.0, 0.0]]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 9,
+        "text": "损失 0.40761 梯度 [[0.0, 0.0, 0.0], [0.24472849071025848, 0.09003058075904846, -0.334758996963501]]"
+      }
+    ]
+  },
+  "12": {
+    "original": [
+      {
+        "line": 10,
+        "text": "全批与累积梯度 15.0 15.0"
+      }
+    ],
+    "changed": [
+      {
+        "line": 10,
+        "text": "全批与累积梯度 15.0 15.0"
+      }
+    ]
+  },
+  "13": {
+    "original": [
+      {
+        "line": 11,
+        "text": "[('A', '答1'), ('答1', 'EOS'), ('A', '答2'), ('答2', 'EOS')]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 11,
+        "text": "[('A', '答1'), ('答1', 'EOS'), ('A', '答2'), ('答2', '答2续'), ('答2续', 'EOS')]"
+      }
+    ]
+  },
+  "14": {
+    "original": [
+      {
+        "line": 10,
+        "text": "最大合并误差 2.384185791015625e-07"
+      }
+    ],
+    "changed": [
+      {
+        "line": 10,
+        "text": "最大合并误差 0.0"
+      }
+    ]
+  },
+  "15": {
+    "original": [
+      {
+        "line": 10,
+        "text": "同分布与交换两个候选 -0.0 0.618792"
+      }
+    ],
+    "changed": [
+      {
+        "line": 10,
+        "text": "同分布与交换两个候选 0.0 0.202868"
+      }
+    ]
+  },
+  "16": {
+    "original": [
+      {
+        "line": 9,
+        "text": "正序与反序 0.3133 1.3133"
+      }
+    ],
+    "changed": [
+      {
+        "line": 9,
+        "text": "正序与反序 0.6931 1.3133"
+      }
+    ]
+  },
+  "17": {
+    "original": [
+      {
+        "line": 10,
+        "text": "回答 ID [[2, 5, 6]] 对应行数 3"
+      }
+    ],
+    "changed": [
+      {
+        "line": 10,
+        "text": "回答 ID [[5, 6]] 对应行数 2"
+      }
+    ]
+  },
+  "18": {
+    "original": [
+      {
+        "line": 9,
+        "text": "优势 [0.9, 1.0]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 9,
+        "text": "优势 [0.0, 1.0]"
+      }
+    ]
+  },
+  "19": {
+    "original": [
+      {
+        "line": 12,
+        "text": "GRPO 与 CISPO 的梯度 0.0 -1.2"
+      }
+    ],
+    "changed": [
+      {
+        "line": 12,
+        "text": "GRPO 与 CISPO 的梯度 -1.1 -1.1"
+      }
+    ]
+  },
+  "20": {
+    "original": [
+      {
+        "line": 9,
+        "text": "[{'role': 'assistant', 'content': '{\"name\":\"double\",\"arguments\":{\"n\":13}}'}, {'role': 'tool', 'content': '26'}]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 9,
+        "text": "[{'role': 'assistant', 'content': '{\"name\":\"double\",\"arguments\":{\"n\":7}}'}, {'role': 'tool', 'content': '14'}]"
+      }
+    ]
+  },
+  "21": {
+    "original": [
+      {
+        "line": 9,
+        "text": "[('调用', -0.3333333432674408), ('调用', -0.3333333432674408), ('环境', -0.0), ('终答', -0.3333333432674408)]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 9,
+        "text": "[('调用', -0.25), ('调用', -0.25), ('环境', -0.25), ('终答', -0.25)]"
+      }
+    ]
+  },
+  "22": {
+    "original": [
+      {
+        "line": 5,
+        "text": "NLL 1.8 PPL 6.0496"
+      }
+    ],
+    "changed": [
+      {
+        "line": 5,
+        "text": "NLL 1.5 PPL 4.4817"
+      }
+    ]
+  },
+  "23": {
+    "original": [
+      {
+        "line": 8,
+        "text": "仅权重经过 fp16 往返的最大误差 0.0012822151184082031"
+      },
+      {
+        "line": 9,
+        "text": "各行 top-1 一致 [True, True]"
+      }
+    ],
+    "changed": [
+      {
+        "line": 8,
+        "text": "仅权重经过 bf16 往返的最大误差 0.00628662109375"
+      },
+      {
+        "line": 9,
+        "text": "各行 top-1 一致 [True, True]"
+      }
+    ]
+  },
+  "24": {
+    "original": [
+      {
+        "line": 19,
+        "text": "MoE False logits (2, 5, 32) CE 3.4477 aux 0.0 最大权重变化 0.001001"
+      },
+      {
+        "line": 19,
+        "text": "MoE True logits (2, 5, 32) CE 3.5267 aux 0.00103 最大权重变化 0.001001"
+      }
+    ],
+    "changed": [
+      {
+        "line": 19,
+        "text": "MoE False logits (2, 5, 32) CE 3.4477 aux 0.0 最大权重变化 0.0"
+      },
+      {
+        "line": 19,
+        "text": "MoE True logits (2, 5, 32) CE 3.5267 aux 0.00103 最大权重变化 0.0"
+      }
+    ]
+  }
+}

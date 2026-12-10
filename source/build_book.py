@@ -1,6 +1,8 @@
 from pathlib import Path
 from html import escape as e
 import re, json, zipfile, base64
+from lesson_labs import load_labs, variant
+from reading import chapter_links, lab_view, reader, scenario
 from pygments import highlight
 from pygments.lexers import PythonLexer, BashLexer
 from pygments.formatters import HtmlFormatter
@@ -37,12 +39,16 @@ for section in re.split(r'(?m)^# (?=\d{2} )', chapter_text)[1:]:
         else:
             lesson['blocks'].append((key,val))
     lessons.append(lesson)
-labs={1:('两条序列上的完整训练与贪心生成',sources['tiny'])}
-for section in (W/'labs.txt').read_text().split('##')[1:]:
-    head,code=section.split('\n',1)
-    num,title=head.split(' ',1)
-    labs[int(num)]=title,code
-verified=json.loads((W/'verified.json').read_text())
+labs = load_labs()
+learning = {}
+for path in sorted(W.glob('learning_*.json')):
+    for key, value in json.loads(path.read_text()).items():
+        if key in learning:
+            raise ValueError(f'章节重复 {key}')
+        learning[key] = value
+runs = json.loads((W/'runs.json').read_text())
+verified = {key: '\n'.join(row['text'] for row in item['original']) for key, item in runs.items()}
+assert set(learning) == {f'{n:02}' for n in labs}
 assert len(lessons)==len(labs)==len(verified)==24
 assert [lesson['n'] for lesson in lessons]==list(range(1,25))
 names={l['n']:l['title'] for l in lessons}
@@ -62,7 +68,7 @@ def prose(value):
     return ''.join(f'<code>{e(part)}</code>' if i%2 else e(part)
                    for i,part in enumerate(value.split(chr(96))))
 
-def render_theory(blocks, demonstration=''):
+def render_theory(blocks, demonstration='', figure='', after_step=1):
     html=[]
     step=0
     i=0
@@ -72,6 +78,8 @@ def render_theory(blocks, demonstration=''):
         if kind=='步':
             if step:
                 html.append('</section>')
+                if step == after_step:
+                    html.append(figure)
             step+=1
             html.append(f'<section class="lesson-step"><h3><span class="step-number">{step:02}</span>{prose(value)}</h3>')
         elif kind=='文':
@@ -120,14 +128,21 @@ python lab_01.py
 python lab_10.py
 python lab_24.py
 
-上述版本为本教材实测的 macOS CPU 环境（Python 3.13）。如已有兼容的 PyTorch，基础实验可直接运行。02、10、24 需要本包内 model/ 和 Transformers。逐章运行 python lab_XX.py。运行完整上游训练脚本另需上游的 requirements、数据和相应权重。实测输出见 实测输出.txt，数值可能因平台不同有微小差异。
+上述版本为本教材实测的 macOS CPU 环境（Python 3.13）。如已有兼容的 PyTorch，基础实验可直接运行。02、10、24 需要本包内 model/ 和 Transformers。逐章运行 python lab_XX.py，对照运行 python lab_XX_changed.py。每章两个脚本都可以从本目录直接启动。运行完整上游训练脚本另需上游的 requirements、数据和相应权重。实测输出见 实测输出.txt，数值可能因平台不同有微小差异。
 """
 with zipfile.ZipFile(OUT/PKG,'w',zipfile.ZIP_DEFLATED) as z:
     prefix='minimind-labs/'
     for path in sorted(BASE.rglob('*')):
         if path.is_file() and '__pycache__' not in path.parts and path != TINY and (path.suffix in ['.py','.json'] or path.name in ['requirements.txt','LICENSE']):
             z.write(path,prefix+path.relative_to(BASE).as_posix())
-    for n,(_,code) in labs.items(): z.writestr(prefix+scriptname(n),code.rstrip()+'\n')
+    for n,(_,code) in labs.items():
+        z.writestr(prefix+scriptname(n),code.rstrip()+'\n')
+        z.writestr(prefix+f'lab_{n:02}_changed.py', variant(n,code)[1])
+    z.writestr(prefix+'对照实验的改动与输出.txt', '\n\n'.join(
+        f'{n:02}  {variant(n,code)[0]}\npython lab_{n:02}_changed.py\n' +
+        '\n'.join(f'L{line}  {reason}\n  {before.strip()}\n→ {after.strip()}' for line,before,after,reason in variant(n,code)[2]) +
+        '\n实测输出\n' + '\n'.join(row['text'] for row in runs[str(n)]['changed'])
+        for n,(_,code) in labs.items()))
     z.writestr(prefix+'使用说明.txt',readme)
     z.writestr(prefix+'实测输出.txt','\n\n'.join(f'{i:02}  {names[i]}\n{verified[str(i)]}' for i in range(1,25)))
 # Embedded package keeps the HTML portable when the file is moved on its own.
@@ -141,7 +156,7 @@ for l in lessons:
 contents='<ol class="chapters">'+''.join(f'<li><span class="num">{n:02}</span>{link(f"#t{n:02}",names[n])}{link(f"#c{n:02}","读代码 ↗")}</li>' for n in names)+'</ol>'
 home=cap('MINIMIND-3 中文学习手册')+'<header class="hero"><h1>MiniMind<br>从原理到源码</h1><p class="lead">如果只给模型「我喜欢吃」，它会怎么接着写？这本书从这一道题开始。先自己猜一次，再去代码里找模型做了什么。</p>'+btn('#t01','开始第一课 →',True)+btn('#c01','先看第一课代码')+'</header>'
 home+='<h3>前三课只做三件事</h3><ol class="start-route"><li>'+link('#t01','先猜下一个词')+'。弄清楚模型看到了哪一段，答案来自哪里。</li><li>'+link('#t02','把一句话换成编号')+'。用真正的 MiniMind 词表编码「苹果」。</li><li>'+link('#t03','圈出需要算分的位置')+'。把短句补齐，想清楚为什么补出来的空格不计分。</li></ol>'
-home+='<div class="cards"><a class="card" href="#t01"><b>理论教学</b><span>一小步一小步推，遇到问题先想，再展开答案。</span></a><a class="card" href="#c01"><b>代码精读</b><span>每段先说要找什么，再顺着行号读，最后用输出验证。</span></a></div>'
+home+='<div class="cards"><a class="card" href="#t01"><b>理论教学</b><span>一小步一小步推，遇到问题先想，再展开答案。</span></a><a class="card" href="#c01"><b>代码精读</b><span>代码与中文行注并排。可以先改一个参数看输出，再从输出跳回写出它的代码。</span></a></div>'
 home+='<details><summary>这些内容是怎样来的？</summary><p>MiniMind 的代码来自官方仓库固定提交 <code>96de892</code>。代码页把对应文件和行号标为「官方源码」。第一课用能单独运行的极简脚本起步，代码页同时标为「教学脚本」，随后找到相同动作在官方实现中的位置。填空例子、讲解顺序和自测由教材编写。章节编号也是教材自己的学习顺序。</p></details>'
 home+='<p>'+link('#run','实验包与运行说明')+'　·　'+link('#route','十天学习路线')+'　·　'+link('#sources','官方章节与文件索引')+'</p><h3>全部章节</h3>'+contents
 pages=[page('home',home)]
@@ -185,21 +200,27 @@ guess=(
 for l in lessons:
     n=l['n'];title=l['title']; num=f'{n:02}';refs=l['refs']
     t=cap(f'第一部分  /  第 {num} 章')+f'<h2>{e(title)}</h2>'+tog(n,'t')+f'<div class="callout"><p class="lead">{e(l["问题"])}</p></div>'
-    t+=render_theory(l['blocks'], guess if n==1 else '')
+    item = learning[num]
+    figure = scenario(n, item)
+    t+=chapter_links(num)
+    t+=render_theory(l['blocks'], guess if n==1 else '', figure, 3 if n==1 else 1)
     if n==6:t+=calc
     if n==11:t+=mask
     t+=btn('#c'+num,'看这一课在代码里怎么写 →',True)+pager(n,'t')
     c=cap(f'第二部分  /  第 {num} 章')+f'<h2>{e(title)}</h2>'+tog(n,'c')+f'<div class="callout"><p><b>阅读任务</b>　{e(l["问题"])}</p></div>'
+    c+=chapter_links(num)
     if n==1:
-        c+='<p>先跟着三段短代码走一遍。前三段来自可以单独运行的教学脚本，最后一段用同样的问题核对官方实现。</p>'
+        c+='<p>想看程序做了什么，先点「运行和对照实验」。想读懂两条训练样本怎样进模型，就从下面的 <code>main()</code> 开始。点灰色行号能标出正在读的那一行。</p>'
     for index,(key,lo,hi,st,why,notes) in enumerate(refs,1):
         code='\n'.join(sources[key].splitlines()[lo-1:hi])
         source_type='教学脚本' if key=='tiny' else '官方源码'
         info=f'{FILES[key]} · L{lo}–{hi}'
         if key!='tiny':
             info=link(BLOB+FILES[key]+f'#L{lo}-L{hi}',info+' ↗')
-        c+=f'<section class="block source-block"><h3><span class="step-number">{index:02}</span>{prose(st)}</h3><p>{prose(why)}</p>'
-        c+=f'<div class="actions"><span class="file"><span class="code-origin">{source_type}</span>{info}</span><button class="copy" type="button">复制代码</button></div>'+pre(code,start=lo)
+        chapter_start = f' id="c{num}-read"' if index == 1 else ''
+        c+=f'<section class="block source-block"{chapter_start}><h3><span class="step-number">{index:02}</span>{prose(st)}</h3><p>{prose(why)}</p>'
+        c+=f'<div class="actions"><span class="file"><span class="code-origin">{source_type}</span>{info}</span></div>'
+        c+=reader(code,lo,f'c{num}-src-{index}',item['notes'],key)
         readings=[v for k,v in notes if k=='读']
         checks=[v for k,v in notes if k=='验']
         if readings:
@@ -207,15 +228,13 @@ for l in lessons:
         c+=''.join(f'<p class="line-check"><strong>自己核对</strong>　{prose(value)}</p>' for value in checks)
         c+='</section>'
     env='需要实验包中的 model/ 和 Transformers' if n in (2,10,24) else ('只需 Python 标准库' if n in (13,18,20,22) else '需要 PyTorch，可用 CPU')
-    c+='<div class="panel"><h3 style="margin-top:0">动手实验 · '+e(labs[n][0])+'</h3><p class="desc">'+env+'。在解压目录运行 <code>python '+scriptname(n)+'</code>。'+link('#run','环境与下载')+'</p><div class="actions"><b class="file">'+scriptname(n)+'</b><button class="copy" type="button">复制代码</button></div>'
-    if n==1:c+=f'<details><summary>查看完整脚本（{len(labs[n][1].splitlines())} 行）</summary>'+pre(labs[n][1])+'</details>'
-    else: c+=pre(labs[n][1])
-    c+='<h4>实测输出</h4><pre class="output">'+e(verified[str(n)])+'</pre><p>'+e(lab_reads[n-1])+'</p></div>'
+    change_title, changed, edits = variant(n,labs[n][1])
+    c+=lab_view(n,labs[n],(change_title,changed),edits,runs[str(n)],item,env,lab_reads[n-1])
     c+=btn('#t'+num,'回看本章设计与自测')+pager(n,'c')
     pages.extend([page('t'+num,t),page('c'+num,c)])
-run=cap('实践指南')+'<h2>实验包与运行说明</h2><p class="lead">每章有一份独立 Python 脚本。第一次先跑第 01 章，接着用第 02、03 章看词表和标签。读到缓存时，再跑第 10 章的官方模型对照。</p>'+download
+run=cap('实践指南')+'<h2>实验包与运行说明</h2><p class="lead">每章有两份可以独立运行的 Python 脚本。先跑原版，再跑文件名带 _changed 的对照版，核对改动会让哪些输出发生变化。第一次先跑第 01 章，接着用第 02、03 章看词表和标签。读到缓存时，再跑第 10 章的官方模型对照。</p>'+download
 run+='<h3>在 Mac 上运行</h3><p>解压后在终端进入含有 lab_01.py 的 minimind-labs 目录。下列命令建立独立环境。练习首次安装依赖需要网络；安装后，24 个练习都可以在 CPU 上离线运行。02、10、24 会读取包内官方文件。这里的容量和张量尺寸仅为教学设置。</p>'
-run+=shell('cd minimind-labs\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install torch==2.13.0 transformers==4.57.6\npython lab_01.py\npython lab_02.py\npython lab_03.py')
+run+=shell('cd minimind-labs\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install torch==2.13.0 transformers==4.57.6\npython lab_01.py\npython lab_01_changed.py\npython lab_02.py\npython lab_03.py')
 run+='<p>实测使用 macOS、Python 3.13、Torch 2.13.0、Transformers 4.57.6。02 使用官方词表；10、24 直接实例化官方类并随机初始化。其余章节用教学规模演示公式或行为。浮点误差可能因系统版本而异，请优先看断言和相对变化。</p>'
 run+='<h3>从练习切换到上游训练</h3><p>压缩包保留了原版目录布局。完整训练需要另配上游依赖和硬件，并将所需 JSONL 放入 dataset/。权重加载要匹配隐藏宽度、层数及 Dense/MoE。下面是源码入口及先决条件；这些命令是供你复现的路线，本书的实测范围是各章小实验。</p>'
 run+=table(['从哪里启动','准备什么','运行后检查什么'],[
@@ -264,7 +283,7 @@ src+='<h3>带着问题继续读</h3>'+table(['要深入的设计','可以验证�
 src+='<details><summary>上游源码许可 · Apache License 2.0</summary><p>官方代码与随附资源来自 jingyaogong/minimind。本书为选读代码增加了行号、语法配色和中文讲解，完整上游文件见实验包。以下为该版本所附许可证。</p><pre class="output">'+e((BASE/'LICENSE').read_text())+'</pre></details>'
 pages.append(page('sources',src))
 style=(W/'book.css').read_text()
-js=(W/'book.js').read_text()
+js=(W/'book.js').read_text()+'\n'+(W/'demos.js').read_text()
 out='''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>MiniMind 从原理到源码 · 开源学习版</title><style>'''+style+'''</style></head><body><a class="skip" href="#main">跳到正文</a><div class="shell"><aside class="sidebar"><button type="button" class="mnav quiet" aria-expanded="false" aria-controls="sidebody">章节目录</button><a class="brand" href="#home">MiniMind<small>源码学习手册</small></a><div class="sidebody" id="sidebody"><div class="tools"><a href="#home">导读</a><a href="#run">实验包</a><a href="#route">路线</a><a href="#sources">索引</a></div><label><input class="find" id="search" type="search" placeholder="搜索章节或关键词" aria-label="搜索章节或关键词"></label><nav class="toc" aria-label="章节目录">'''+nav+'''</nav><small id="empty" hidden>没有匹配章节。</small></div></aside><main class="workspace" id="main" tabindex="-1"><div class="reader"><div class="topline"><a href="#home">MiniMind / 学习手册</a><span id="crumb">全书导读</span></div>'''+''.join(pages)+'''<div class="foot">MiniMind-3 · 基于官方固定提交 96de892 · 开源学习版</div></div></main></div><script>'''+js+'''</script></body></html>'''
 (OUT/'index.html').write_text(out)
 print(len(lessons),'chapters',sum(len(l['refs']) for l in lessons),'source excerpts,',len(out),'characters')
